@@ -164,6 +164,20 @@ export function TaskModal({ isOpen, onClose, task, onUpdated }: TaskModalProps) 
     setLoading(false);
   }, []);
 
+  // Un avance puede cambiar la tarea de columna. Solo se relee eso, para no
+  // borrar lo que esté escrito sin guardar en fecha, PR o SQL.
+  const refreshStatus = async () => {
+    if (!fullTask) return;
+    onUpdated?.();
+    const { data } = await supabase.from('tasks').select('status, is_locked, locked_by').eq('id', fullTask.id).single();
+    if (!data) return;
+    const { data: lockProfile } = data.locked_by
+      ? await supabase.from('profiles').select('email').eq('id', data.locked_by).single()
+      : { data: null };
+    setLockedByEmail(lockProfile?.email ?? null);
+    setFullTask((prev) => (prev?.id === fullTask.id ? { ...prev, ...data } : prev));
+  };
+
   // Limpia los datos de la tarea anterior en el mismo render en que cambia
   // isOpen/task.id, en vez de en un efecto, para evitar mostrar datos viejos
   // mientras se carga la nueva tarea.
@@ -487,7 +501,7 @@ export function TaskModal({ isOpen, onClose, task, onUpdated }: TaskModalProps) 
               )}
             </section>
 
-            <TaskProgressSection taskId={fullTask.id} canManage={isOwner || isManager} onChanged={onUpdated} onDirtyChange={setProgressDirty} />
+            <TaskProgressSection taskId={fullTask.id} canManage={isOwner || isManager} status={fullTask.status} isPersonal={isPersonal} onChanged={refreshStatus} onDirtyChange={setProgressDirty} />
 
             <section>
               <h3 className="font-bold text-[var(--text-primary)] mb-2 flex items-center gap-2">

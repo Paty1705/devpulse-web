@@ -45,13 +45,16 @@ type Props = {
   taskId: string;
   /** Persona asignada, líder del proyecto o jefe (lo mismo que exige la RLS). */
   canManage: boolean;
+  /** Columna actual y si tiene proyecto: deciden a dónde la manda el avance. */
+  status: string;
+  isPersonal: boolean;
   /** Para refrescar el tablero cuando cambia el % de la tarea. */
   onChanged?: () => void;
   /** Avisa si hay un avance escrito o movido que todavía no se guarda. */
   onDirtyChange?: (dirty: boolean) => void;
 };
 
-export function TaskProgressSection({ taskId, canManage, onChanged, onDirtyChange }: Props) {
+export function TaskProgressSection({ taskId, canManage, status, isPersonal, onChanged, onDirtyChange }: Props) {
   const { user } = useAuth();
   const [entries, setEntries] = useState<ProgressEntry[]>([]);
   const [tests, setTests] = useState<TestDate[]>([]);
@@ -99,6 +102,12 @@ export function TaskProgressSection({ taskId, canManage, onChanged, onDirtyChang
   useEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
+
+  // Mismas reglas que el trigger de supabase/mover_por_avance.sql.
+  const moveTo =
+    value === 100 && (status === 'backlog' || status === 'in_progress')
+      ? isPersonal ? 'Completado' : 'En pruebas'
+      : status === 'backlog' ? 'En progreso' : null;
 
   if (unavailable) return null;
 
@@ -203,6 +212,12 @@ export function TaskProgressSection({ taskId, canManage, onChanged, onDirtyChang
                 className="w-full rounded-[12px] px-3 py-2 text-sm surface-card border border-[var(--border-card)] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] outline-none focus:border-[var(--btn-primary-bg)] resize-y"
               />
             </label>
+            {moveTo && (percent !== null || note.trim() !== '') && (
+              <p role="status" className="text-xs text-[var(--text-secondary)]">
+                Al guardar, la tarea pasa a «{moveTo}».
+                {moveTo === 'En pruebas' && ' Queda en revisión: guarda antes la fecha, el PR o el SQL que falten.'}
+              </p>
+            )}
             <button
               onClick={saveProgress}
               disabled={saving || (percent === null && !note.trim())}

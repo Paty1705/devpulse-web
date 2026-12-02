@@ -17,7 +17,6 @@ type AuthContextType = {
   loading: boolean;
   signInWithGoogle: () => Promise<void>;
   signInWithGithub: () => Promise<void>;
-  signInWithEmail: (email: string) => Promise<void>;
   signOut: () => Promise<void>;
 };
 
@@ -27,7 +26,6 @@ const AuthContext = createContext<AuthContextType>({
   loading: true,
   signInWithGoogle: async () => {},
   signInWithGithub: async () => {},
-  signInWithEmail: async () => {},
   signOut: async () => {},
 });
 
@@ -109,23 +107,12 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     });
   };
 
-  const signInWithEmail = async (email: string) => {
-    const { error } = await supabase.auth.signInWithPassword({
-      email,
-      password: '123456'
-    });
-    if (error) {
-      console.error("Error logging in with email:", error);
-      alert("Error al iniciar sesión: " + error.message);
-    }
-  };
-
   const signOut = async () => {
     await supabase.auth.signOut();
   };
 
   return (
-    <AuthContext.Provider value={{ user, profile, loading, signInWithGoogle, signInWithGithub, signInWithEmail, signOut }}>
+    <AuthContext.Provider value={{ user, profile, loading, signInWithGoogle, signInWithGithub, signOut }}>
       {children}
     </AuthContext.Provider>
   );

@@ -7,17 +7,8 @@ import { Activity, GitBranch, LogIn } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 
-const TEST_USERS = [
-  { email: 'erick@devpulse.com', label: 'Erick' },
-  { email: 'alan@devpulse.com', label: 'Alan' },
-  { email: 'yoana@devpulse.com', label: 'Yoana' },
-  { email: 'paty@devpulse.com', label: 'Paty' },
-  { email: 'pablo@devpulse.com', label: 'Pablo' },
-  { email: 'adri@devpulse.com', label: 'Adri' },
-];
-
 export default function Home() {
-  const { user, loading, signInWithGoogle, signInWithGithub, signInWithEmail } = useAuth();
+  const { user, loading, signInWithGoogle, signInWithGithub } = useAuth();
   const { preferences } = usePreferences();
   const router = useRouter();
 
@@ -75,25 +66,6 @@ export default function Home() {
             <LogIn size={20} className="text-[var(--text-secondary)]" />
             Continuar con Google
           </button>
-
-          <div className="mt-4 pt-5 border-t border-[var(--border-card)] flex flex-col gap-2">
-            <label htmlFor="test-user" className="font-mono text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
-              Entorno de pruebas
-            </label>
-            <select
-              id="test-user"
-              onChange={(e) => {
-                if (e.target.value) signInWithEmail(e.target.value);
-              }}
-              defaultValue=""
-              className="w-full min-h-11 chip-glass border border-[var(--border-card)] text-[var(--text-primary)] text-sm rounded-[14px] px-3 outline-none focus:border-[var(--accent)] cursor-pointer"
-            >
-              <option value="" disabled>Selecciona un usuario de prueba…</option>
-              {TEST_USERS.map((u) => (
-                <option key={u.email} value={u.email}>{u.label} ({u.email})</option>
-              ))}
-            </select>
-          </div>
         </div>
       </div>
     </main>

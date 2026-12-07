@@ -10,16 +10,10 @@ export async function createGoogleCalendarEvent(
 ) {
   try {
     // 1. Obtener la sesión actual para extraer el provider_token de Google
-    const { data: { session } } = await supabase.auth.getSession();
-    
-    // NOTA: Para que el provider_token esté disponible, en Supabase se debe haber configurado
-    // Google Provider para que devuelva el token de actualización/acceso.
-    const providerToken = session?.provider_token;
-
-    if (!providerToken) {
-      console.warn("No se encontró el token de proveedor de Google. Asegúrate de haber iniciado sesión con Google y tener los scopes adecuados.");
-      return null;
-    }
+    // Solo si ya conectó Google Calendar; si no, la tarea se crea sin evento.
+    if ((await calendarStatus()) !== 'listo') return null;
+    const providerToken = await googleToken();
+    if (!providerToken) return null;
 
     // 2. Construir las fechas del evento (Inicio y Fin).
     // Supondremos que la tarea dura 1 hora a partir de la fecha/hora límite, o si es todo el día
@@ -92,14 +86,65 @@ export type CalendarResult =
   | { ok: true; eventId: string; meetUrl: string | null }
   | { ok: false; reason: 'sin_google' | 'error'; message: string };
 
+const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
+const NEXT_KEY = 'devpulse:auth-next';
+
 async function googleToken() {
   const { data: { session } } = await supabase.auth.getSession();
   return session?.provider_token ?? null;
 }
 
+/**
+ * - sin_google: la cuenta no está ligada a Google (entró con GitHub).
+ * - sin_permiso: entró con Google, pero no dio permiso de Calendar o el token caducó.
+ * - listo: se puede crear eventos.
+ */
+export type CalendarStatus = 'sin_google' | 'sin_permiso' | 'listo';
+
+export async function calendarStatus(): Promise<CalendarStatus> {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session?.user.identities?.some((i) => i.provider === 'google')) return 'sin_google';
+  const token = session.provider_token;
+  if (!token) return 'sin_permiso';
+  try {
+    // Lectura mínima: responde 401 si el token caducó y 403 si no incluye el permiso de Calendar.
+    const res = await fetch(`${CAL_API}?maxResults=1&fields=kind`, { headers: { Authorization: `Bearer ${token}` } });
+    return res.ok ? 'listo' : 'sin_permiso';
+  } catch {
+    return 'sin_permiso';
+  }
+}
+
 /** ¿La sesión actual puede usar Google Calendar? */
 export async function hasGoogleCalendar() {
-  return !!(await googleToken());
+  return (await calendarStatus()) === 'listo';
+}
+
+/**
+ * Pide el permiso de Calendar aparte del inicio de sesión: así entrar con Google
+ * solo pide nombre y correo. Lleva a Google y regresa a `returnTo`.
+ */
+export async function connectGoogleCalendar(returnTo: string) {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (returnTo.startsWith('/') && !returnTo.startsWith('//')) sessionStorage.setItem(NEXT_KEY, returnTo);
+  await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: {
+      scopes: CALENDAR_SCOPE,
+      redirectTo: `${window.location.origin}/auth/callback`,
+      queryParams: {
+        include_granted_scopes: 'true',
+        ...(session?.user.email ? { login_hint: session.user.email } : {}),
+      },
+    },
+  });
+}
+
+/** Ruta a la que volver después del inicio de sesión (y la olvida). */
+export function takeAuthNext() {
+  const next = sessionStorage.getItem(NEXT_KEY);
+  sessionStorage.removeItem(NEXT_KEY);
+  return next && next.startsWith('/') && !next.startsWith('//') ? next : '/dashboard';
 }
 
 /** "2026-11-16T10:00:00" en hora de CDMX, para que la repetición respete la hora local. */
@@ -148,7 +193,7 @@ export async function createMeetingEvent(opts: {
   reminderMinutes?: number | null;
 }): Promise<CalendarResult> {
   const token = await googleToken();
-  if (!token) return { ok: false, reason: 'sin_google', message: 'Para usar Google Calendar, cierra sesión y vuelve a entrar con Google.' };
+  if (!token) return { ok: false, reason: 'sin_google', message: 'Conecta Google Calendar para agregar la junta a tu calendario.' };
   const end = new Date(opts.start.getTime() + opts.durationMinutes * 60_000);
   const event: Record<string, unknown> = {
     summary: opts.title,
@@ -170,7 +215,7 @@ export async function createMeetingEvent(opts: {
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(event),
     });
-    if (res.status === 401) return { ok: false, reason: 'sin_google', message: 'Tu sesión de Google caducó. Cierra sesión y vuelve a entrar con Google.' };
+    if (res.status === 401) return { ok: false, reason: 'sin_google', message: 'Tu conexión con Google Calendar caducó. Vuelve a conectarlo.' };
     if (!res.ok) return { ok: false, reason: 'error', message: await readError(res) };
     const data = await res.json();
     const meetUrl = (data.hangoutLink as string | undefined)

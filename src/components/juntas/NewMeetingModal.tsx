@@ -6,7 +6,7 @@ import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { REMINDER_OPTIONS, toDateInput, toDateTimeInput } from '@/lib/meetings';
 import { describeRecurrence, formatShort, FREQUENCY_UNIT, type Frequency } from '@/lib/recurrence';
-import { createMeetingEvent, hasGoogleCalendar } from '@/lib/calendar';
+import { calendarStatus, connectGoogleCalendar, createMeetingEvent, type CalendarStatus } from '@/lib/calendar';
 import { Avatar } from '@/components/juntas/Avatar';
 
 type Person = { id: string; email: string; role: string };
@@ -56,7 +56,8 @@ export function NewMeetingModal({ isOpen, onClose, onCreated }: Props) {
   const [reminder, setReminder] = useState<number | null>(15);
   const [useCalendar, setUseCalendar] = useState(false);
   const [withMeet, setWithMeet] = useState(true);
-  const [googleReady, setGoogleReady] = useState<boolean | null>(null);
+  const [calStatus, setCalStatus] = useState<CalendarStatus | null>(null);
+  const googleReady = calStatus === null ? null : calStatus === 'listo';
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -67,14 +68,14 @@ export function NewMeetingModal({ isOpen, onClose, onCreated }: Props) {
       const [{ data: profs }, { data: last }, google] = await Promise.all([
         supabase.from('profiles').select('id, email, role').eq('status', 'approved').order('email'),
         supabase.from('meetings').select('scheduled_at').eq('status', 'terminada').order('scheduled_at', { ascending: false }).limit(1),
-        hasGoogleCalendar(),
+        calendarStatus(),
       ]);
       if (cancelled) return;
       const list = (profs ?? []) as Person[];
       setPeople(list);
       setSelected(new Set(list.map((p) => p.id)));
-      setGoogleReady(google);
-      setUseCalendar(google);
+      setCalStatus(google);
+      setUseCalendar(google === 'listo');
       // Por defecto se revisan los avances desde la junta anterior (o 7 días).
       const from = last?.[0]?.scheduled_at ? new Date(last[0].scheduled_at) : new Date(Date.now() - 7 * 864e5);
       setReviewFrom(toDateInput(from));
@@ -292,12 +293,23 @@ export function NewMeetingModal({ isOpen, onClose, onCreated }: Props) {
               <span>
                 <span className="block text-sm font-semibold text-[var(--text-primary)] inline-flex items-center gap-1.5"><CalendarPlus size={15} /> Agregar a Google Calendar</span>
                 <span className="block text-xs text-[var(--text-secondary)]">
-                  {googleReady === false
+                  {calStatus === 'sin_google'
                     ? 'Disponible si entras con Google. Cierra sesión y vuelve a entrar con Google para activarlo.'
-                    : 'Se crea en tu calendario e invita por correo a los asistentes.'}
+                    : calStatus === 'sin_permiso'
+                      ? 'Conecta tu Google Calendar para crear el evento e invitar a los asistentes. Te llevará a Google y regresarás aquí.'
+                      : 'Se crea en tu calendario e invita por correo a los asistentes.'}
                 </span>
               </span>
             </label>
+            {calStatus === 'sin_permiso' && (
+              <button
+                type="button"
+                onClick={() => connectGoogleCalendar(window.location.pathname)}
+                className="ml-7 inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--accent)] hover:underline"
+              >
+                <CalendarPlus size={14} /> Conectar Google Calendar
+              </button>
+            )}
             {useCalendar && (
               <label className="flex items-center gap-3 pl-7 cursor-pointer">
                 <input name="with-meet" type="checkbox" checked={withMeet} onChange={(e) => setWithMeet(e.target.checked)} className="w-4 h-4 accent-[var(--accent)]" />

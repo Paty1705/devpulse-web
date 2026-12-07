@@ -87,13 +87,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const signInWithGoogle = async () => {
     await supabase.auth.signInWithOAuth({
       provider: 'google',
+      // Solo perfil y correo. El permiso de Calendar se pide aparte, al
+      // programar una junta (connectGoogleCalendar en lib/calendar).
       options: {
-        scopes: 'https://www.googleapis.com/auth/calendar.events',
         redirectTo: `${window.location.origin}/auth/callback`,
-        queryParams: {
-          access_type: 'offline',
-          prompt: 'consent',
-        },
       },
     });
   };

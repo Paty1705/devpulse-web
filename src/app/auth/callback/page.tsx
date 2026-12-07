@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
+import { takeAuthNext } from '@/lib/calendar';
 
 export default function AuthCallbackPage() {
   const router = useRouter();
@@ -13,12 +14,12 @@ export default function AuthCallbackPage() {
     const handleAuth = async () => {
       const { data: { session } } = await supabase.auth.getSession();
       if (session) {
-        router.push('/dashboard');
+        router.push(takeAuthNext());
       } else {
         // En caso de que tarde un milisegundo más en procesar el hash
         const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
           if (session) {
-            router.push('/dashboard');
+            router.push(takeAuthNext());
           }
         });
         return () => subscription.unsubscribe();
